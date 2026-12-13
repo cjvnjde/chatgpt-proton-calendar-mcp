@@ -114,6 +114,20 @@ func (c *Client) SetHumanVerification(resolve func(string) error) {
 	c.humanVerification = resolve
 }
 
+// Keep raw transport errors (which can include the URL) out of tool replies.
+// A timeout during a GET does not establish the outcome of any earlier write.
+func requestFailure(method, message string, cause error) error {
+	if method == http.MethodGet || method == http.MethodHead {
+		for _, reason := range []error{context.DeadlineExceeded, context.Canceled} {
+			if errors.Is(cause, reason) {
+				return fmt.Errorf("Proton read failed: %w", reason)
+			}
+		}
+		return errors.New("Proton read failed: " + message)
+	}
+	return errors.New(message + "; a write may have succeeded—inspect current state before retrying")
+}
+
 func (c *Client) callOnce(ctx context.Context, method, path string, query url.Values, body, out any, bearer bool, verification string) error {
 	var data []byte
 	if body != nil {
@@ -150,12 +164,12 @@ func (c *Client) callOnce(ctx context.Context, method, path string, query url.Va
 	}
 	resp, err := c.http.Do(r)
 	if err != nil {
-		return errors.New("Proton request failed; a write may have succeeded—inspect current state before retrying")
+		return requestFailure(method, "Proton request failed", err)
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, (8<<20)+1))
 	if err != nil || len(b) > 8<<20 {
-		return errors.New("invalid or oversized Proton response; write outcome may be unknown")
+		return requestFailure(method, "invalid or oversized Proton response", err)
 	}
 	var envelope struct {
 		Code    int
@@ -165,7 +179,7 @@ func (c *Client) callOnce(ctx context.Context, method, path string, query url.Va
 		}
 	}
 	if err := json.Unmarshal(b, &envelope); err != nil {
-		return errors.New("invalid Proton response; write outcome may be unknown")
+		return requestFailure(method, "invalid Proton response", nil)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 || (envelope.Code != 1000 && envelope.Code != 1001) {
 		api := &APIError{resp.StatusCode, envelope.Code}
@@ -175,7 +189,7 @@ func (c *Client) callOnce(ctx context.Context, method, path string, query url.Va
 		return api
 	}
 	if out != nil && json.Unmarshal(b, out) != nil {
-		return errors.New("unexpected Proton response schema; write outcome may be unknown")
+		return requestFailure(method, "unexpected Proton response schema", nil)
 	}
 	return nil
 }

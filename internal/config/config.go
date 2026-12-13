@@ -16,6 +16,7 @@ type Config struct {
 	Hosts                                                                             []string
 	Allowed                                                                           map[string]bool
 	Location                                                                          *time.Location
+	ToolTimeout                                                                       time.Duration
 }
 
 func value(key, def string) string {
@@ -68,6 +69,10 @@ func Load(requireServer bool) (Config, error) {
 	}
 	if !requireServer {
 		return c, nil
+	}
+	c.ToolTimeout, err = time.ParseDuration(value("MCP_TOOL_TIMEOUT", "2m"))
+	if err != nil || c.ToolTimeout < time.Second || c.ToolTimeout > 2*time.Minute {
+		return c, errors.New("MCP_TOOL_TIMEOUT must be a duration from 1s to 2m")
 	}
 	if c.Transport != "stdio" && c.Transport != "http" {
 		return c, errors.New("MCP_TRANSPORT must be stdio or http")

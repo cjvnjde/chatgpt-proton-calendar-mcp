@@ -176,7 +176,7 @@ func run(args []string) error {
 	}
 	service := &calendar.Service{Client: client, Allowed: cfg.Allowed, Location: cfg.Location}
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	server := mcpserver.New(service, logger)
+	server := mcpserver.New(service, logger, cfg.ToolTimeout)
 	if cfg.Transport == "stdio" {
 		return server.Run(ctx, &mcp.StdioTransport{})
 	}
@@ -214,7 +214,7 @@ func serveHTTP(cfg config.Config) error {
 		service := &calendar.Service{Client: client, Allowed: cfg.Allowed, Location: cfg.Location}
 		logger := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 		owned = v
-		active.Store(mcpserver.New(service, logger))
+		active.Store(mcpserver.New(service, logger, cfg.ToolTimeout))
 		fmt.Fprintln(os.Stderr, "Proton session loaded; MCP ready.")
 		return nil
 	}

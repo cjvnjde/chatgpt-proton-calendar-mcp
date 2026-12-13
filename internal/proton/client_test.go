@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,53 @@ import (
 
 	"proton-calendar-mcp/internal/vault"
 )
+
+type failedRequest func(*http.Request) (*http.Response, error)
+
+func (fn failedRequest) RoundTrip(r *http.Request) (*http.Response, error) { return fn(r) }
+
+func TestReadFailuresAndUncertainWrites(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		cause error
+		body  string
+	}{
+		{"deadline", context.DeadlineExceeded, ""},
+		{"cancelled", context.Canceled, ""},
+		{"transport", errors.New("private detail"), ""},
+		{"malformed", nil, "private detail"},
+		{"schema", nil, "{\"Code\":1000,\"Items\":\"private detail\"}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, method := range []string{http.MethodGet, http.MethodPut} {
+				c := New(vault.State{}, nil)
+				calls := 0
+				c.http.Transport = failedRequest(func(*http.Request) (*http.Response, error) {
+					calls++
+					if tc.cause != nil {
+						return nil, tc.cause
+					}
+					return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+				})
+				var out struct{ Items []string }
+				err := c.Do(t.Context(), method, "/private-path", nil, nil, &out)
+				if calls != 1 || err == nil || strings.Contains(err.Error(), "private") {
+					t.Fatalf("%s: unexpected result or retry: %v", method, err)
+				}
+				if method == http.MethodGet {
+					if strings.Contains(err.Error(), "write") || !strings.Contains(err.Error(), "read failed") {
+						t.Fatal(err)
+					}
+					if (tc.cause == context.DeadlineExceeded || tc.cause == context.Canceled) && !errors.Is(err, tc.cause) {
+						t.Fatal("lost cancellation reason", err)
+					}
+				} else if !strings.Contains(err.Error(), "inspect current state before retrying") {
+					t.Fatal("missing uncertain write warning", err)
+				}
+			}
+		})
+	}
+}
 
 func TestRefreshIsPersistedBeforeRetryAndErrorsAreSanitized(t *testing.T) {
 	persisted := false

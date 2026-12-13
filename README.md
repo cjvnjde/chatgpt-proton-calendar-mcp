@@ -62,6 +62,8 @@ Configure your MCP client below. Leave `PROTON_CALENDAR_IDS` empty for all calen
 }
 ```
 
+Set `MCP_TOOL_TIMEOUT` to shorten the time allowed for each tool call on stdio or HTTP. It accepts a Go duration from `1s` to `2m` and defaults to `2m`. For a client with a 60-second deadline, try `45s` to leave time for startup and returning the result. This sets a context deadline. It cannot roll back a submitted change. Check the calendar before retrying a write whose outcome is unclear.
+
 HTTP deployments start healthy before first login. Run `proton-calendar-mcp login --username you@proton.me` in the running container terminal; the server automatically activates the saved session. Once active, one process owns the vault: stop the MCP server before rerunning `login` or `calendars`. Do not run multiple client-launched stdio processes against one vault; use HTTP to share one server process.
 
 ## Deployment

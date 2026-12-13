@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"proton-calendar-mcp/internal/calendar"
@@ -16,7 +17,7 @@ import (
 
 func TestMCPDiscoveryOverAuthenticatedHTTP(t *testing.T) {
 	token := strings.Repeat("a", 64)
-	server := New(&calendar.Service{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	server := New(&calendar.Service{}, slog.New(slog.NewTextHandler(io.Discard, nil)), 2*time.Minute)
 	var handler http.Handler
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
 	defer ts.Close()
