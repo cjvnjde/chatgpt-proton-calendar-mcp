@@ -30,6 +30,7 @@ type Service struct {
 	Allowed  map[string]bool
 	Location *time.Location
 	mu       sync.Mutex
+	page     *listSnapshot
 }
 
 // Proton IDs are URL-safe base64 and may retain trailing padding.
@@ -259,16 +260,30 @@ type ListInput struct {
 	End        string `json:"end" jsonschema:"Exclusive RFC3339 end with UTC offset; at most 90 days after start"`
 	Query      string `json:"query,omitempty" jsonschema:"Case-insensitive search in title description location UID and event ID"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"Page size 1-500; default 100"`
-	Offset     int    `json:"offset,omitempty" jsonschema:"Offset into sorted matches; default 0"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"Offset into sorted matches; default 0. For continuation also pass snapshot."`
+	Snapshot   string `json:"snapshot,omitempty" jsonschema:"Opaque snapshot returned with next_offset. Restart from zero if the result changed."`
 }
 type ListResult struct {
 	Events     []Event `json:"events"`
 	Total      int     `json:"total"`
 	HasMore    bool    `json:"has_more"`
 	NextOffset int     `json:"next_offset"`
+	Snapshot   string  `json:"snapshot,omitempty"`
 }
 
 func (s *Service) List(ctx context.Context, in ListInput) (ListResult, error) {
+	return s.list(ctx, in, false)
+}
+
+// ListTimes drops private fields before fingerprinting or retaining a page.
+func (s *Service) ListTimes(ctx context.Context, in ListInput) (ListResult, error) {
+	if in.Query != "" || (in.Offset > 0 && in.Snapshot == "") {
+		return ListResult{}, errors.New("timing-only continuation requires a snapshot and no query")
+	}
+	return s.list(ctx, in, true)
+}
+
+func (s *Service) list(ctx context.Context, in ListInput, timing bool) (ListResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.allowed(in.CalendarID); err != nil {
@@ -290,6 +305,18 @@ func (s *Service) List(ctx context.Context, in ListInput) (ListResult, error) {
 	}
 	if err := validateString(in.Query, 256); err != nil {
 		return ListResult{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return ListResult{}, err
+	}
+	key := listKey{in.CalendarID, in.Start, in.End, in.Query, timing}
+	if in.Snapshot != "" {
+		if in.Offset == 0 || len(in.Snapshot) != sha256.Size*2 {
+			return ListResult{}, errors.New("invalid snapshot continuation")
+		}
+		if p := s.page; p != nil && p.key == key && p.token(in.Offset) == in.Snapshot && time.Now().Before(p.until) {
+			return p.slice(in), nil
+		}
 	}
 	ck, err := s.Client.UnlockCalendar(ctx, in.CalendarID)
 	if err != nil {
@@ -354,13 +381,13 @@ func (s *Service) List(ctx context.Context, in ListInput) (ListResult, error) {
 	q := strings.ToLower(in.Query)
 	for _, e := range all {
 		if q == "" || strings.Contains(strings.ToLower(e.Title+"\n"+e.Description+"\n"+e.Location+"\n"+e.UID+"\n"+e.ID), q) {
+			if timing {
+				e = e.TimingFields()
+			}
 			filtered = append(filtered, e)
 		}
 	}
-	total := len(filtered)
-	offset := min(in.Offset, total)
-	end := min(offset+in.Limit, total)
-	return ListResult{filtered[offset:end], total, end < total, end}, nil
+	return s.paginate(in, key, filtered)
 }
 
 type CreateInput struct {

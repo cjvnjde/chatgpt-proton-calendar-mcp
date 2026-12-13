@@ -33,10 +33,11 @@ func New(service *calendar.Service, logger *slog.Logger) *mcp.Server {
 		r, err := service.Calendars(ctx)
 		return nil, map[string]any{"calendars": r}, err
 	})
-	mcp.AddTool(s, &mcp.Tool{Name: "event_list", Description: "List and search occurrences overlapping [start,end). Includes all-day events, recurrence exclusions and stored overrides. Pagination is explicit. Errors mean completeness cannot be guaranteed; do not infer availability from an error. verified=false means signatures could not be verified with this account's keys.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in calendar.ListInput) (*mcp.CallToolResult, calendar.ListResult, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "event_list", Description: "List and search occurrences overlapping [start,end). Includes all-day events, recurrence exclusions and stored overrides. For continuation pass both next_offset as offset and snapshot. If the window changed restart at zero. An offset alone is an independent live slice. Errors mean completeness cannot be guaranteed; do not infer availability from an error. verified=false means signatures could not be verified with this account's keys.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in calendar.ListInput) (*mcp.CallToolResult, calendar.ListResult, error) {
 		r, err := service.List(ctx, in)
 		return nil, r, err
 	})
+	addAvailabilityTool(s, read, service.ListTimes)
 	type getInput struct {
 		CalendarID string `json:"calendar_id"`
 		EventID    string `json:"event_id"`

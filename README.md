@@ -6,12 +6,12 @@ Supports local stdio, authenticated Streamable HTTP, an optional OpenAI Secure M
 
 ## Features
 
-Version **0.4.0** exposes 23 tools. Call `capabilities` to check the deployed version and supported operations before planning a mutation. This release expands the implementation; **it does not yet provide full Proton Calendar parity**.
+This source tree exposes 24 tools. Call `capabilities` to check the deployed version and supported operations before planning a mutation. This release expands the implementation; **it does not yet provide full Proton Calendar parity**.
 
 | Area | Tools and behavior |
 |---|---|
 | Discovery | `capabilities`, `calendars_list`, `addresses_list` |
-| Events | `event_list`, `event_get`, `event_create`, `event_update`, `event_delete`, `event_changes` |
+| Events | `event_availability`, `event_list`, `event_get`, `event_create`, `event_update`, `event_delete`, `event_changes` |
 | Calendar administration | `calendar_get`, `calendar_create`, `calendar_update`, `calendar_settings_update`, `calendar_delete` |
 | Calendar sharing | `calendar_members`, `calendar_share`, `calendar_access_update` |
 | Public ICS links | `calendar_links`, `calendar_link_create`, `calendar_link_get`, `calendar_link_delete` |

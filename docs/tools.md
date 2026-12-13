@@ -10,6 +10,10 @@ Call `capabilities` first to see this deployment's version and supported workflo
 
 `event_list` expands recurring occurrences. Continue with `next_offset` if `has_more` is true. A listed occurrence's `id` still names its stored series record; `event_get` reads that record. Never interpret a failed or incomplete query as an empty/free calendar.
 
+For scheduling, pass the same window to `event_availability` without `query`. It returns only occurrence times, timezone, all-day flag, status and signature verification. It does not mark every occurrence as busy. Unknown status values are reported as `UNKNOWN`. The tool uses the same calendar restrictions, recurrence expansion and pagination as `event_list`, with a default page size of 500. Request one window for related dates. For either tool, when `has_more` is true, repeat the same calendar, window and query with `offset` set to `next_offset` and the returned `snapshot`. Treat the token as opaque. A changed result after a restart or eviction requires discarding earlier pages and starting over. Timing-only continuations require the token. For compatibility, an offset alone on `event_list` requests a fresh independent slice and cannot guarantee continuity.
+
+A service can reuse one multipage result in memory for up to 90 seconds (2 MiB serialized limit). Timing-only snapshots omit private event fields. Another process refetches and verifies the ordered result. A first page always reads current data. A snapshot reflects the original read, so check the desired slot again before booking. Read all pages before inferring free time. Use `event_list` for full details or to identify a record to edit.
+
 ## Create
 
 ```json
