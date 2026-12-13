@@ -480,6 +480,8 @@ func TestDeleteWeekdayOccurrencesPreservesFriday(t *testing.T) {
 	}
 	if _, err := f.service.Delete(ctx, DeleteInput{CalendarID: "calendar1", EventID: "event1", ExpectedRevision: original.Revision}); err == nil {
 		t.Fatal("series deleted without occurrence")
+	} else if !strings.Contains(err.Error(), "occurrence from event_list") || strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("incorrect guidance for a missing occurrence: %v", err)
 	}
 	for _, day := range []string{"12", "13", "14", "15"} {
 		current, err := f.service.Get(ctx, "calendar1", "event1")

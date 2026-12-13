@@ -26,6 +26,7 @@ type Event struct {
 	Attendees         []Attendee `json:"attendees,omitempty"`
 	AttendeesComplete bool       `json:"attendees_complete"`
 
+	SeriesEventID  string `json:"series_event_id,omitempty"`
 	ID             string `json:"id"`
 	CalendarID     string `json:"calendar_id"`
 	UID            string `json:"uid"`
@@ -265,6 +266,11 @@ func recurrence(c *ical.Component, s, to time.Time, loc *time.Location) (*rrule.
 		}
 	}
 	return set, nil
+}
+
+func recurringMaster(e opened) bool {
+	return e.event.Verified && e.model.Props.Get("RECURRENCE-ID") == nil &&
+		(prop(e.model, "RRULE") != "" || len(e.model.Props.Values("RDATE")) != 0)
 }
 
 // expand preserves recurrence exceptions and overlays separately stored edits.

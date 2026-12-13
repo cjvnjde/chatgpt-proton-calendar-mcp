@@ -95,8 +95,13 @@ func (s *Service) deleteOccurrence(ctx context.Context, in DeleteInput, e opened
 	return WriteResult{e.raw.ID, in.CalendarID, e.event.UID, false}, nil
 }
 
-func (s *Service) loadSeries(ctx context.Context, master opened, ck *proton.CalendarKeys) ([]opened, error) {
+// The anchor may be an exception when event_get needs to resolve its master.
+func (s *Service) loadSeries(ctx context.Context, anchor opened, ck *proton.CalendarKeys) ([]opened, error) {
+	if anchor.event.UID == "" {
+		return nil, errors.New("series lookup requires a UID")
+	}
 	seen := map[string]bool{}
+	masterID := ""
 	found := false
 	out := []opened{}
 	for page := 0; page < 100; page++ {
@@ -104,7 +109,7 @@ func (s *Service) loadSeries(ctx context.Context, master opened, ck *proton.Cale
 			Events []RawEvent
 			More   int
 		}
-		q := url.Values{"UID": {master.event.UID}, "Page": {strconv.Itoa(page)}, "PageSize": {"100"}}
+		q := url.Values{"UID": {anchor.event.UID}, "Page": {strconv.Itoa(page)}, "PageSize": {"100"}}
 		if err := s.Client.Do(ctx, "GET", "/calendar/v1/events", q, nil, &r); err != nil {
 			return nil, err
 		}
@@ -116,24 +121,29 @@ func (s *Service) loadSeries(ctx context.Context, master opened, ck *proton.Cale
 			if raw.CalendarID == "" {
 				return nil, errors.New("series lookup omitted calendar identity")
 			}
-			if raw.CalendarID != master.raw.CalendarID {
+			if raw.CalendarID != anchor.raw.CalendarID {
 				continue
 			}
 			e, err := s.open(raw, ck)
 			if err != nil {
 				return nil, err
 			}
-			if !e.event.Verified || e.event.UID != master.event.UID {
+			if !e.event.Verified || e.event.UID != anchor.event.UID {
 				return nil, errors.New("unverified or mismatched series record")
 			}
-			if raw.ID == master.raw.ID {
+			if raw.ID == anchor.raw.ID {
 				found = true
-				if revision(raw) != master.event.Revision {
+				if revision(raw) != anchor.event.Revision {
 					return nil, errors.New("series changed; read it again before mutation")
 				}
+			}
+			if p := e.model.Props.Get("RECURRENCE-ID"); p == nil {
+				if masterID != "" {
+					return nil, errors.New("ambiguous series master")
+				}
+				masterID = raw.ID
 			} else {
-				p := e.model.Props.Get("RECURRENCE-ID")
-				if p == nil || p.Params.Get("RANGE") != "" {
+				if p.Params.Get("RANGE") != "" {
 					return nil, errors.New("ambiguous series or range override")
 				}
 				if _, err := eventDateTime(p, s.Location); err != nil {
@@ -146,8 +156,8 @@ func (s *Service) loadSeries(ctx context.Context, master opened, ck *proton.Cale
 			}
 		}
 		if len(r.Events) < 100 && r.More == 0 {
-			if !found {
-				return nil, errors.New("series lookup omitted the master event")
+			if !found || masterID == "" {
+				return nil, errors.New("series lookup omitted the requested event or its master")
 			}
 			return out, nil
 		}
@@ -221,7 +231,15 @@ func (s *Service) deleteSeriesScope(ctx context.Context, in DeleteInput, e opene
 			return WriteResult{}, err
 		}
 		if p := record.model.Props.Get("RECURRENCE-ID"); p != nil {
-			original, _ := eventDateTime(p, s.Location)
+			original, err := eventDateTime(p, s.Location)
+			if err != nil {
+				return WriteResult{}, err
+			}
+			// Truncation follows original slots. Do not silently delete a visible
+			// earlier event, retain a later one, or guess a moved cutoff.
+			if original.Before(cutoff) != start.Before(cutoff) || (original.Equal(cutoff) && !start.Equal(cutoff)) {
+				return WriteResult{}, errors.New("a moved occurrence conflicts with the future cutoff; review the series and handle moved occurrences individually")
+			}
 			if !original.Before(cutoff) {
 				ops = append(ops, map[string]any{"ID": record.raw.ID})
 			}
