@@ -335,6 +335,23 @@ type Card struct {
 	Signature string `json:"Signature,omitempty"`
 }
 
+// An explicit zero means clear text. Missing or null Type must never
+// silently select that format through the zero value of an int.
+func (c *Card) UnmarshalJSON(b []byte) error {
+	var wire struct {
+		Type            *int
+		Data, Signature string
+	}
+	if err := json.Unmarshal(b, &wire); err != nil {
+		return err
+	}
+	if wire.Type == nil {
+		return errors.New("missing event card type")
+	}
+	*c = Card{Type: *wire.Type, Data: wire.Data, Signature: wire.Signature}
+	return nil
+}
+
 // OpenCards is strict about card types and decoding. Signature validity is
 // reported separately for reads; writes require every signature to verify.
 func OpenCards(cards []Card, packet string, decKR, verifyKR *pgp.KeyRing) ([]string, bool, error) {
@@ -350,8 +367,8 @@ func OpenCards(cards []Card, packet string, decKR, verifyKR *pgp.KeyRing) ([]str
 	for _, card := range cards {
 		text := card.Data
 		switch card.Type {
-		case 2:
-		case 3:
+		case 0, 2: // clear text, signed clear text
+		case 1, 3: // encrypted, encrypted and signed
 			dp, err := base64.StdEncoding.DecodeString(card.Data)
 			if err != nil {
 				return nil, false, errors.New("invalid encrypted event card")
@@ -363,12 +380,14 @@ func OpenCards(cards []Card, packet string, decKR, verifyKR *pgp.KeyRing) ([]str
 			text = string(plain)
 			clear(plain)
 		default:
-			return nil, false, errors.New("unsupported unsigned or unknown event card")
+			return nil, false, errors.New("unknown event card type")
 		}
 		if len(text) > 256<<10 {
 			return nil, false, errors.New("event content exceeds limit")
 		}
-		if verify(verifyKR, []byte(text), card.Signature, true) != nil {
+		// Unsigned formats remain unverified even if the record happens
+		// to include a signature. Never promote a mixed set back to verified.
+		if card.Type == 0 || card.Type == 1 || verify(verifyKR, []byte(text), card.Signature, true) != nil {
 			verified = false
 		}
 		result = append(result, text)
