@@ -433,6 +433,10 @@ func TestPaddedProtonIDs(t *testing.T) {
 	if err != nil || event.ID != eventID {
 		t.Fatal("padded event failed", event, err)
 	}
+	preview, err := f.service.PreviewChange(ctx, ChangePreviewInput{CalendarID: calendarID, EventID: eventID, ExpectedRevision: event.Revision, Action: "edit"})
+	if err != nil || strings.Count(preview.EventURL, "%3D%3D") != 2 {
+		t.Fatal("padded IDs must be escaped in the event link", preview, err)
+	}
 	baseline, err := f.service.Changes(ctx, ChangesInput{CalendarID: calendarID})
 	if err != nil || baseline.Cursor != cursorID {
 		t.Fatal(baseline, err)

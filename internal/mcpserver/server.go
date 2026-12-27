@@ -45,6 +45,10 @@ func New(service *calendar.Service, logger *slog.Logger) *mcp.Server {
 		r, err := service.Get(ctx, in.CalendarID, in.EventID)
 		return nil, r, err
 	})
+	mcp.AddTool(s, &mcp.Tool{Name: "event_change_preview", Description: "Preview an organizer's one-off edit, reschedule or cancellation without writing or sending mail. Check the original meeting and guests in Proton Calendar before confirming there, especially if verified=false. The private event_url opens the original event, with no changes applied. Check the result using event_get or event_changes.", Annotations: read}, func(ctx context.Context, _ *mcp.CallToolRequest, in calendar.ChangePreviewInput) (*mcp.CallToolResult, calendar.ChangePreview, error) {
+		r, err := service.PreviewChange(ctx, in)
+		return nil, r, err
+	})
 	mcp.AddTool(s, &mcp.Tool{Name: "event_create", Description: "Create an encrypted event, optionally recurring, with display reminders. Optional guests must have Proton accounts: their event copies receive wrapped encryption keys through Proton Calendar sync. No invitation emails or external recipients are supported. Adding guests may notify them through Proton. request_id is required: identical successful retries return the saved ID, changed arguments are refused, uncertain outcomes require reconciliation.", Annotations: &mcp.ToolAnnotations{IdempotentHint: true}}, func(ctx context.Context, _ *mcp.CallToolRequest, in calendar.CreateInput) (*mcp.CallToolResult, calendar.WriteResult, error) {
 		r, err := service.Create(ctx, in)
 		return nil, r, err

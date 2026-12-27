@@ -38,6 +38,20 @@ Call `event_get` with `calendar_id` and `event_id`, then pass its exact `revisio
 
 This is an `event_update` argument object. Omitted fields are preserved. For `event_delete`, supply only those three identity/revision fields. Deletion is irreversible. Both tools refuse unverifiable signatures and events organized by others. Meetings you organize with guests require `send_update_notice: false` for edits or `send_cancellation_notice: false` for deletion. Neither tool sends email. Recurring rescheduling is unsupported.
 
+## Change a meeting with guest notifications
+
+Read the current revision with `event_get`. Use `event_change_preview` to check a proposed move before opening the original meeting in Proton Calendar.
+
+```json
+{"calendar_id":"CALENDAR_ID","event_id":"EVENT_ID","expected_revision":"REVISION","action":"reschedule","start":"2026-10-12T12:00:00+03:00","end":"2026-10-12T12:30:00+03:00"}
+```
+
+For a details change or cancellation use `"action":"edit"` or `"action":"cancel"` and omit both times. Only timed, one-off events on a writable organizer calendar are supported. A move checks that calendar alone and excludes the event itself. Any other overlap counts unless it is a verified cancellation. A conflict withholds the link. No slot is reserved.
+
+The private `event_url` contains calendar and event IDs. Open it only in the organizer's signed-in session. It uses [Proton's event view](https://github.com/ProtonMail/WebClients/blob/321ec53056fdbc409cdcb03358eb3f0ecf9df04e/packages/calendar/helper.ts). Check the original time and attendees, especially if `verified` is false. Apply the requested change in Proton and confirm [guest notifications](https://proton.me/support/update-an-invitation-to-an-event) there. The preview sends nothing and never authorizes a silent write.
+
+After saving, compare the requested fields and new revision with `event_get`. For cancellation use the preview's `cursor` with `event_changes` and look for the matching event ID and explicit deletion or cancelled status. A failed read, missing row or feed reset leaves the outcome unknown. A calendar change alone cannot establish email delivery.
+
 ## Monitor changes
 
 ```json
