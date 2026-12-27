@@ -72,6 +72,7 @@ func TestProtonGuestCreateDeliversSameEncryptedEvent(t *testing.T) {
 	if err != nil || !verified || !strings.Contains(guests[0], "guest@example.test") {
 		t.Fatal("guest card unreadable", err)
 	}
+	checkGuestPreview(t, f, e)
 	// The signed guest list and responses survive silent text edits.
 	before, _ := json.Marshal(f.raw.AttendeesEvents)
 	title := "Updated"

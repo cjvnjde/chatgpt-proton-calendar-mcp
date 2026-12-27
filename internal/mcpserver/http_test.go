@@ -32,14 +32,18 @@ func TestMCPDiscoveryOverAuthenticatedHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 23 {
+	if len(tools.Tools) != 24 {
 		t.Fatal(len(tools.Tools))
 	}
 	if tools.Tools[0].InputSchema == nil {
 		t.Fatal("missing schemas")
 	}
 	foundDelete := false
+	foundPreview := false
 	for _, tool := range tools.Tools {
+		if tool.Name == "event_change_preview" {
+			foundPreview = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
+		}
 		if tool.Name != "event_delete" {
 			continue
 		}
@@ -70,6 +74,9 @@ func TestMCPDiscoveryOverAuthenticatedHTTP(t *testing.T) {
 	}
 	if !foundDelete {
 		t.Fatal("event_delete is not advertised")
+	}
+	if !foundPreview {
+		t.Fatal("missing read-only event_change_preview")
 	}
 }
 
